@@ -7,9 +7,9 @@ Saturador multibanda en paralelo (VST3, Windows) inspirado en el concepto de Spe
 2. **Diferencia**: se resta la señal original a la señal ecualizada y solo se procesa lo que el EQ añade.
 3. **Saturación por banda**: cada banda usa su propio algoritmo y se suma a la señal seca.
 
-Procesa a 2x de sobremuestreo para reducir aliasing. Latencia informada al host (compensación automática en FL Studio).
+Oversampling elegible para reducir aliasing. Latencia informada al host (compensación automática en FL Studio).
 
-## Algoritmos
+## Algoritmos (17)
 | Nombre | Descripción |
 |---|---|
 | Limpio | EQ paralelo natural, sin saturación |
@@ -23,11 +23,27 @@ Procesa a 2x de sobremuestreo para reducir aliasing. Latencia informada al host 
 | Recorte | Clipping digital duro |
 | Onda Completa | Rectificación de onda completa |
 | Media Onda | Rectificación de media onda |
+| Ampli | Preamplificador de guitarra con bocina |
+| Transformador | Satura más los graves |
+| Foldback | Plegado de onda, muy digital |
+| Difuso | Emborrona y estira los transitorios |
+| Octava Abajo | Sub-octava más distorsión agresiva |
+| Destruir | Bits, reducción de frecuencia de muestreo y recorte |
 
 ## Controles
-- Arrastra los puntos blancos: frecuencia (horizontal) y ganancia (vertical, 0–15 dB). Rueda sobre un punto: Q. Doble clic: reinicia.
-- Tabla: frecuencia, ganancia, Q, algoritmo (clic = menú) y canal (Estéreo / Mid / Side, clic = cambia). Doble clic en un valor para escribirlo.
-- Entrada, Salida y Mezcla (cantidad de saturación añadida).
+**Gráfico y tabla**: arrastra los puntos blancos (frecuencia y ganancia 0–15 dB). Rueda sobre un punto: Q. Doble clic: reinicia. Tocar un punto o una columna selecciona la banda. En la tabla, clic en Estilo abre el menú y clic en Canal cambia Estéreo/Mid/Side; doble clic en un valor para escribirlo. Detrás de las bandas hay un analizador de espectro de la salida.
+
+**Panel de la banda seleccionada**
+- **Drive** (0–36 dB) con compensación automática de nivel.
+- **Dinámica**: negativo = gate/expansor, positivo = compresor.
+- **Mezcla**: de la diferencia limpia (EQ) a la saturada.
+- **Nivel** (-inf a +12 dB).
+- **Tone**: Graves (120 Hz), Medios (900 Hz), Agudos (4 kHz) y Presencia (10 kHz), ±12 dB sobre la señal saturada.
+- **Solo**: oír solo la saturación de las bandas con solo. **Mute**: la banda no añade nada. **Bypass**: la banda añade solo el EQ limpio, sin saturar.
+
+**Globales**: Entrada, Salida, Mezcla y Calidad (oversampling Normal, 2x, 4x u 8x; la latencia se informa al host).
+
+**Presets**: 8 de fábrica, guardar los tuyos (carpeta `%APPDATA%\SaturMB\Presets`) y botón A/B para comparar dos estados.
 
 ## Compilar / descargar
 Cada push a `main` compila en GitHub Actions: pestaña **Actions** → último run → artefacto `SaturMB-VST3-Windows`.

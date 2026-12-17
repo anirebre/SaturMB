@@ -25,6 +25,8 @@ public:
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void resized() override { if (editor) editor->setBounds (getLocalBounds()); }
 
+    std::function<void()> onTouch; // se llama al pulsar (para seleccionar la banda)
+
 private:
     void commitEdit();
     juce::RangedAudioParameter& param;
@@ -34,7 +36,7 @@ private:
     std::unique_ptr<juce::TextEditor> editor;
 };
 
-// Grafico de las 5 bandas con puntos arrastrables
+// Grafico de las 5 bandas con puntos arrastrables y analizador de espectro
 class BandGraph : public juce::Component, private juce::Timer
 {
 public:
@@ -47,8 +49,11 @@ public:
     void mouseDoubleClick (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
+    int selected = 0;
+    std::function<void (int)> onSelect;
+
 private:
-    void timerCallback() override { repaint(); }
+    void timerCallback() override;
     float freqToX (float f) const;
     float xToFreq (float x) const;
     float gainToY (float g) const;
@@ -58,14 +63,23 @@ private:
     juce::RangedAudioParameter* par (const char* prefix, int b) const;
     void setParam (juce::RangedAudioParameter* p, float realValue);
     float getParam (const char* prefix, int b) const;
+    void drawSpectrum (juce::Graphics&, float baseY);
+
+    static constexpr int kFftOrder = 11, kFftSize = 1 << kFftOrder;
 
     SaturMBAudioProcessor& proc;
     int hovered = -1, dragging = -1;
+
+    juce::dsp::FFT fft { kFftOrder };
+    juce::dsp::WindowingFunction<float> window { (size_t) kFftSize, juce::dsp::WindowingFunction<float>::hann };
+    std::array<float, 2 * kFftSize> fftBuf {};
+    std::array<float, kFftSize / 2> spec {};
 };
 
 class DarkKnobLnF : public juce::LookAndFeel_V4
 {
 public:
+    DarkKnobLnF();
     void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos, float start, float end, juce::Slider&) override;
 };
 
@@ -78,21 +92,43 @@ public:
     void resized() override;
 
 private:
+    using SliderAtt = juce::AudioProcessorValueTreeState::SliderAttachment;
+    using ButtonAtt = juce::AudioProcessorValueTreeState::ButtonAttachment;
+    using ComboAtt = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
+
     struct Knob
     {
         juce::Slider slider;
         juce::Label label;
-        std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attach;
+        std::unique_ptr<SliderAtt> attach;
     };
 
-    void makeKnob (Knob&, const juce::String& text, const char* id, juce::Colour c);
+    void makeKnob (Knob&, const juce::String& text, bool bipolar);
+    void selectBand (int b);
+    void refreshPresets (const juce::String& selectName = {});
+    void askPresetName();
 
     SaturMBAudioProcessor& proc;
     DarkKnobLnF lnf;
     BandGraph graph;
     std::unique_ptr<ValueCell> cells[saturmb::kNumBands][5];
+
+    // controles por banda (del panel de la banda seleccionada): Drive, Dinamica, Mezcla, Nivel, Graves, Medios, Agudos, Presencia
+    static constexpr int kBandKnobs = 8;
+    Knob bandKnobs[kBandKnobs];
+    juce::TextButton soloBtn { "Solo" }, muteBtn { "Mute" }, bypassBtn { "Bypass" };
+    std::unique_ptr<ButtonAtt> soloAtt, muteAtt, bypassAtt;
+
     Knob inKnob, outKnob, mixKnob;
-    juce::Rectangle<int> tableArea, iconArea[saturmb::kNumBands];
+    std::unique_ptr<SliderAtt> inAtt, outAtt, mixAtt;
+
+    juce::ComboBox presetBox, qualityBox;
+    juce::TextButton saveBtn { "Guardar" }, abBtn { "A" };
+    juce::Label qualityLabel;
+    std::unique_ptr<ComboAtt> qualityAtt;
+
+    int selected = 0;
+    juce::Rectangle<int> tableArea, panelArea, iconArea[saturmb::kNumBands];
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SaturMBAudioProcessorEditor)
 };

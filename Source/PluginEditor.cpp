@@ -6,6 +6,7 @@ namespace
 {
 constexpr float kMinHz = 20.0f, kMaxHz = 20000.0f;
 const juce::Colour bgTop (0xff101a4c), bgMid (0xff0c1038), bgBottom (0xff0f0f2a), panelCol (0xff23233f);
+const juce::Colour textDim (0xffb8bde0);
 } // namespace
 
 //==============================================================================
@@ -26,6 +27,8 @@ void ValueCell::paint (juce::Graphics& g)
 
 void ValueCell::mouseDown (const juce::MouseEvent&)
 {
+    if (onTouch)
+        onTouch();
     dragged = false;
     dragStartValue = param.getValue();
     if (! isChoice)
@@ -131,7 +134,24 @@ void ValueCell::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelD
 //==============================================================================
 BandGraph::BandGraph (SaturMBAudioProcessor& p) : proc (p)
 {
+    spec.fill (-120.0f);
     startTimerHz (30);
+}
+
+void BandGraph::timerCallback()
+{
+    proc.copyScope (fftBuf.data(), kFftSize);
+    std::fill (fftBuf.begin() + kFftSize, fftBuf.end(), 0.0f);
+    window.multiplyWithWindowingTable (fftBuf.data(), (size_t) kFftSize);
+    fft.performFrequencyOnlyForwardTransform (fftBuf.data());
+
+    for (int i = 0; i < kFftSize / 2; ++i)
+    {
+        const float db = juce::Decibels::gainToDecibels (fftBuf[(size_t) i] / (kFftSize * 0.25f), -120.0f);
+        spec[(size_t) i] = db > spec[(size_t) i] ? spec[(size_t) i] + 0.6f * (db - spec[(size_t) i])
+                                                  : spec[(size_t) i] - 1.5f; // caida suave
+    }
+    repaint();
 }
 
 juce::RangedAudioParameter* BandGraph::par (const char* prefix, int b) const
@@ -159,7 +179,6 @@ float BandGraph::xToFreq (float x) const
     return kMinHz * std::exp (juce::jlimit (0.0f, 1.0f, x / (float) getWidth()) * std::log (kMaxHz / kMinHz));
 }
 
-// El area del grafico deja un margen superior para el pico de 15 dB y la linea base abajo
 float BandGraph::gainToY (float g) const
 {
     const float top = 12.0f, bottom = (float) getHeight() - 8.0f;
@@ -189,6 +208,35 @@ int BandGraph::hitTest (juce::Point<float> p) const
     return best;
 }
 
+void BandGraph::drawSpectrum (juce::Graphics& g, float baseY)
+{
+    const float w = (float) getWidth(), topY = 6.0f;
+    const double fs = proc.getHostSampleRate();
+    juce::Path line;
+    bool started = false;
+    for (float x = 0.0f; x <= w; x += 2.0f)
+    {
+        const float f = xToFreq (x);
+        const float bin = f / (float) fs * (float) kFftSize;
+        const int i0 = juce::jlimit (0, kFftSize / 2 - 2, (int) bin);
+        const float fr = juce::jlimit (0.0f, 1.0f, bin - (float) i0);
+        float db = spec[(size_t) i0] * (1.0f - fr) + spec[(size_t) i0 + 1] * fr;
+        db += 3.0f * std::log2 (f / 1000.0f); // inclinacion de +3 dB/oct para que la musica se vea plana
+        const float t = juce::jlimit (0.0f, 1.0f, (db + 85.0f) / 75.0f);
+        const float y = baseY - t * (baseY - topY);
+        if (! started) { line.startNewSubPath (x, y); started = true; }
+        else line.lineTo (x, y);
+    }
+    juce::Path fill (line);
+    fill.lineTo (w, baseY);
+    fill.lineTo (0.0f, baseY);
+    fill.closeSubPath();
+    g.setColour (juce::Colours::white.withAlpha (0.06f));
+    g.fillPath (fill);
+    g.setColour (juce::Colours::white.withAlpha (0.30f));
+    g.strokePath (line, juce::PathStrokeType (1.2f));
+}
+
 void BandGraph::paint (juce::Graphics& g)
 {
     const auto bounds = getLocalBounds().toFloat();
@@ -201,16 +249,24 @@ void BandGraph::paint (juce::Graphics& g)
         {
             const float f = decade * (float) m;
             if (f < kMinHz || f > kMaxHz) continue;
-            const float x = freqToX (f);
-            g.drawVerticalLine ((int) x, 0.0f, bounds.getBottom());
+            g.drawVerticalLine ((int) freqToX (f), 0.0f, bounds.getBottom());
         }
     for (int i = 0; i <= 4; ++i)
         g.drawHorizontalLine ((int) gainToY (kMaxGainDb * (float) i / 4.0f), 0.0f, w);
+
+    drawSpectrum (g, baseY);
+
+    bool anySolo = false;
+    for (int b = 0; b < kNumBands; ++b)
+        anySolo |= getParam ("so", b) > 0.5f && getParam ("mu", b) < 0.5f;
 
     // curvas por banda (respuesta de cada filtro, base = 0 dB)
     const double fsDisplay = 44100.0;
     for (int b = 0; b < kNumBands; ++b)
     {
+        const bool silent = getParam ("mu", b) > 0.5f || (anySolo && getParam ("so", b) < 0.5f);
+        const float dim = silent ? 0.25f : 1.0f;
+
         const auto coeffs = makeBand (shapeForBand (b), fsDisplay, getParam ("f", b), getParam ("q", b), getParam ("g", b));
         juce::Path path;
         path.startNewSubPath (0.0f, baseY);
@@ -226,19 +282,30 @@ void BandGraph::paint (juce::Graphics& g)
 
         const auto c = ui::bandColour (b);
         const float topY = gainToY (getParam ("g", b));
-        g.setGradientFill (juce::ColourGradient (c.withAlpha (0.85f), 0.0f, topY, c.withAlpha (0.30f), 0.0f, baseY, false));
+        g.setGradientFill (juce::ColourGradient (c.withAlpha (0.85f * dim), 0.0f, topY, c.withAlpha (0.30f * dim), 0.0f, baseY, false));
         g.fillPath (path);
+        if (b == selected)
+        {
+            g.setColour (c.brighter (0.3f).withAlpha (0.9f));
+            g.strokePath (path, juce::PathStrokeType (1.6f));
+        }
     }
 
     // puntos
     for (int b = 0; b < kNumBands; ++b)
     {
         const auto p = dotPos (b);
-        const float r = (b == hovered || b == dragging) ? 9.0f : 7.0f;
-        if (b == hovered || b == dragging)
+        const bool active = b == hovered || b == dragging;
+        const float r = active ? 9.0f : 7.0f;
+        if (active)
         {
             g.setColour (ui::bandColour (b).withAlpha (0.35f));
             g.fillEllipse (p.x - 15.0f, p.y - 15.0f, 30.0f, 30.0f);
+        }
+        if (b == selected)
+        {
+            g.setColour (ui::bandColour (b).brighter (0.4f));
+            g.drawEllipse (p.x - 12.0f, p.y - 12.0f, 24.0f, 24.0f, 2.0f);
         }
         g.setColour (juce::Colours::white);
         g.fillEllipse (p.x - r, p.y - r, r * 2.0f, r * 2.0f);
@@ -257,6 +324,7 @@ void BandGraph::mouseDown (const juce::MouseEvent& e)
     dragging = hitTest (e.position);
     if (dragging >= 0)
     {
+        if (onSelect) onSelect (dragging);
         par ("f", dragging)->beginChangeGesture();
         par ("g", dragging)->beginChangeGesture();
     }
@@ -306,8 +374,24 @@ void BandGraph::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWhee
 }
 
 //==============================================================================
-// Knob look
+// Look and feel
 //==============================================================================
+DarkKnobLnF::DarkKnobLnF()
+{
+    setColour (juce::ComboBox::backgroundColourId, panelCol);
+    setColour (juce::ComboBox::textColourId, juce::Colour (0xffd9dcf5));
+    setColour (juce::ComboBox::outlineColourId, juce::Colour (0xff3a3a66));
+    setColour (juce::ComboBox::arrowColourId, juce::Colour (0xffb8bde0));
+    setColour (juce::PopupMenu::backgroundColourId, juce::Colour (0xff1a1a38));
+    setColour (juce::PopupMenu::textColourId, juce::Colour (0xffd9dcf5));
+    setColour (juce::PopupMenu::highlightedBackgroundColourId, juce::Colour (0xff6a5cf5));
+    setColour (juce::PopupMenu::headerTextColourId, juce::Colour (0xff8a8fc0));
+    setColour (juce::TextButton::buttonColourId, panelCol);
+    setColour (juce::TextButton::textColourOffId, juce::Colour (0xffd9dcf5));
+    setColour (juce::TextButton::textColourOnId, juce::Colours::white);
+    setColour (juce::Label::textColourId, textDim);
+}
+
 void DarkKnobLnF::drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h, float pos, float start, float end, juce::Slider& s)
 {
     const auto area = juce::Rectangle<float> ((float) x, (float) y, (float) w, (float) h).reduced (6.0f);
@@ -321,7 +405,6 @@ void DarkKnobLnF::drawRotarySlider (juce::Graphics& g, int x, int y, int w, int 
     g.strokePath (track, juce::PathStrokeType (3.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
     const float angle = start + pos * (end - start);
-    // para Entrada/Salida el arco parte del centro; para Mezcla desde el inicio
     const float from = s.getProperties()["bipolar"] ? start + 0.5f * (end - start) : start;
     juce::Path val;
     val.addCentredArc (r.getCentreX(), r.getCentreY(), d / 2.0f, d / 2.0f, 0.0f, juce::jmin (from, angle), juce::jmax (from, angle), true);
@@ -332,11 +415,16 @@ void DarkKnobLnF::drawRotarySlider (juce::Graphics& g, int x, int y, int w, int 
 //==============================================================================
 // Editor
 //==============================================================================
+static const char* const kKnobIds[8] = { "d", "y", "x", "l", "tb", "tm", "tt", "tp" };
+static const char* const kKnobNames[8] = { "Drive", "Din\xC3\xA1mica", "Mezcla", "Nivel", "Graves", "Medios", "Agudos", "Presencia" };
+static const bool kKnobBipolar[8] = { false, true, false, false, true, true, true, true };
+
 SaturMBAudioProcessorEditor::SaturMBAudioProcessorEditor (SaturMBAudioProcessor& p)
     : AudioProcessorEditor (&p), proc (p), graph (p)
 {
     setLookAndFeel (&lnf);
 
+    graph.onSelect = [this] (int b) { selectBand (b); };
     addAndMakeVisible (graph);
 
     for (int b = 0; b < kNumBands; ++b)
@@ -349,16 +437,73 @@ SaturMBAudioProcessorEditor::SaturMBAudioProcessorEditor (SaturMBAudioProcessor&
         cells[b][3] = std::make_unique<ValueCell> (*proc.apvts.getParameter ("a" + sfx), c);
         cells[b][4] = std::make_unique<ValueCell> (*proc.apvts.getParameter ("c" + sfx), c, true);
         for (auto& cell : cells[b])
+        {
+            cell->onTouch = [this, b] { selectBand (b); };
             addAndMakeVisible (*cell);
+        }
     }
 
-    makeKnob (inKnob, "Entrada", "input", ui::bandColour (0));
-    makeKnob (outKnob, "Salida", "output", ui::bandColour (2));
-    makeKnob (mixKnob, "Mezcla", "mix", ui::bandColour (4));
-    inKnob.slider.getProperties().set ("bipolar", true);
-    outKnob.slider.getProperties().set ("bipolar", true);
+    // panel de la banda seleccionada
+    for (int i = 0; i < kBandKnobs; ++i)
+        makeKnob (bandKnobs[i], juce::String::fromUTF8 (kKnobNames[i]), kKnobBipolar[i]);
 
-    setSize (900, 700); // al final: resized() usa los componentes ya creados
+    for (auto* b : { &soloBtn, &muteBtn, &bypassBtn })
+    {
+        b->setClickingTogglesState (true);
+        addAndMakeVisible (*b);
+    }
+
+    // controles globales
+    makeKnob (inKnob, "Entrada", true);
+    makeKnob (outKnob, "Salida", true);
+    makeKnob (mixKnob, "Mezcla", false);
+    inKnob.slider.setColour (juce::Slider::rotarySliderFillColourId, ui::bandColour (0));
+    outKnob.slider.setColour (juce::Slider::rotarySliderFillColourId, ui::bandColour (2));
+    mixKnob.slider.setColour (juce::Slider::rotarySliderFillColourId, ui::bandColour (4));
+    for (auto* k : { &inKnob, &outKnob, &mixKnob })
+        k->slider.setColour (juce::Slider::textBoxTextColourId, k->slider.findColour (juce::Slider::rotarySliderFillColourId).brighter (0.2f));
+    inAtt = std::make_unique<SliderAtt> (proc.apvts, "input", inKnob.slider);
+    outAtt = std::make_unique<SliderAtt> (proc.apvts, "output", outKnob.slider);
+    mixAtt = std::make_unique<SliderAtt> (proc.apvts, "mix", mixKnob.slider);
+
+    // cabecera: presets, A/B, calidad
+    presetBox.setTextWhenNothingSelected ("Presets");
+    presetBox.onChange = [this]
+    {
+        const int id = presetBox.getSelectedId();
+        if (id <= 0) return;
+        const int nFactory = SaturMBAudioProcessor::getFactoryPresetNames().size();
+        if (id <= nFactory)
+            proc.loadFactoryPreset (id - 1);
+        else
+            proc.loadUserPreset (presetBox.getText());
+        selectBand (selected);
+    };
+    addAndMakeVisible (presetBox);
+
+    saveBtn.onClick = [this] { askPresetName(); };
+    addAndMakeVisible (saveBtn);
+
+    abBtn.onClick = [this]
+    {
+        abBtn.setButtonText (proc.toggleAB() == 0 ? "A" : "B");
+        selectBand (selected);
+    };
+    abBtn.setButtonText (proc.getABSlot() == 0 ? "A" : "B");
+    addAndMakeVisible (abBtn);
+
+    qualityLabel.setText ("Calidad", juce::dontSendNotification);
+    qualityLabel.setJustificationType (juce::Justification::centredRight);
+    addAndMakeVisible (qualityLabel);
+    if (auto* os = dynamic_cast<juce::AudioParameterChoice*> (proc.apvts.getParameter ("os")))
+        qualityBox.addItemList (os->choices, 1);
+    addAndMakeVisible (qualityBox);
+    qualityAtt = std::make_unique<ComboAtt> (proc.apvts, "os", qualityBox);
+
+    refreshPresets();
+    selectBand (0);
+
+    setSize (900, 860); // al final: resized() usa los componentes ya creados
 }
 
 SaturMBAudioProcessorEditor::~SaturMBAudioProcessorEditor()
@@ -366,25 +511,86 @@ SaturMBAudioProcessorEditor::~SaturMBAudioProcessorEditor()
     setLookAndFeel (nullptr);
 }
 
-void SaturMBAudioProcessorEditor::makeKnob (Knob& k, const juce::String& text, const char* id, juce::Colour c)
+void SaturMBAudioProcessorEditor::makeKnob (Knob& k, const juce::String& text, bool bipolar)
 {
     k.slider.setSliderStyle (juce::Slider::RotaryVerticalDrag);
-    k.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 80, 18);
+    k.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 90, 18);
     k.slider.setRotaryParameters (juce::degreesToRadians (225.0f), juce::degreesToRadians (495.0f), true);
-    k.slider.setColour (juce::Slider::rotarySliderFillColourId, c);
-    k.slider.setColour (juce::Slider::textBoxTextColourId, c.brighter (0.2f));
     k.slider.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
     k.slider.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
-    k.slider.setDoubleClickReturnValue (true, juce::String (id) == "mix" ? 100.0 : 0.0);
+    k.slider.getProperties().set ("bipolar", bipolar);
     addAndMakeVisible (k.slider);
 
     k.label.setText (text, juce::dontSendNotification);
     k.label.setJustificationType (juce::Justification::centred);
-    k.label.setColour (juce::Label::textColourId, juce::Colour (0xffb8bde0));
-    k.label.setFont (juce::FontOptions (16.0f));
+    k.label.setColour (juce::Label::textColourId, textDim);
+    k.label.setFont (juce::FontOptions (15.0f));
     addAndMakeVisible (k.label);
+}
 
-    k.attach = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, id, k.slider);
+void SaturMBAudioProcessorEditor::selectBand (int b)
+{
+    selected = juce::jlimit (0, kNumBands - 1, b);
+    graph.selected = selected;
+    const auto c = ui::bandColour (selected);
+
+    for (int i = 0; i < kBandKnobs; ++i)
+    {
+        auto& k = bandKnobs[i];
+        k.attach.reset(); // desconectar antes de reconectar a otro parametro
+        k.slider.setColour (juce::Slider::rotarySliderFillColourId, c);
+        k.slider.setColour (juce::Slider::textBoxTextColourId, c.brighter (0.2f));
+        k.attach = std::make_unique<SliderAtt> (proc.apvts, SaturMBAudioProcessor::idFor (kKnobIds[i], selected), k.slider);
+    }
+
+    soloAtt.reset(); muteAtt.reset(); bypassAtt.reset();
+    for (auto* btn : { &soloBtn, &muteBtn, &bypassBtn })
+    {
+        btn->setColour (juce::TextButton::buttonOnColourId, c.darker (0.2f));
+        btn->setColour (juce::TextButton::textColourOnId, juce::Colours::white);
+    }
+    soloAtt = std::make_unique<ButtonAtt> (proc.apvts, SaturMBAudioProcessor::idFor ("so", selected), soloBtn);
+    muteAtt = std::make_unique<ButtonAtt> (proc.apvts, SaturMBAudioProcessor::idFor ("mu", selected), muteBtn);
+    bypassAtt = std::make_unique<ButtonAtt> (proc.apvts, SaturMBAudioProcessor::idFor ("by", selected), bypassBtn);
+
+    repaint();
+}
+
+void SaturMBAudioProcessorEditor::refreshPresets (const juce::String& selectName)
+{
+    presetBox.clear (juce::dontSendNotification);
+    const auto& factory = SaturMBAudioProcessor::getFactoryPresetNames();
+    for (int i = 0; i < factory.size(); ++i)
+        presetBox.addItem (factory[i], i + 1);
+
+    const auto user = proc.getUserPresetNames();
+    if (user.size() > 0)
+    {
+        presetBox.addSeparator();
+        presetBox.addSectionHeading ("Mis presets");
+        for (int i = 0; i < user.size(); ++i)
+            presetBox.addItem (user[i], factory.size() + 1 + i);
+    }
+    if (selectName.isNotEmpty())
+        presetBox.setText (selectName, juce::dontSendNotification);
+}
+
+void SaturMBAudioProcessorEditor::askPresetName()
+{
+    auto* aw = new juce::AlertWindow ("Guardar preset", "Nombre del preset:", juce::MessageBoxIconType::NoIcon, this);
+    aw->addTextEditor ("name", "", "");
+    aw->addButton ("Guardar", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    aw->addButton ("Cancelar", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    aw->enterModalState (true,
+        juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<SaturMBAudioProcessorEditor> (this), aw] (int result)
+        {
+            if (result != 1 || safe == nullptr)
+                return;
+            const auto name = aw->getTextEditorContents ("name").trim();
+            if (name.isNotEmpty() && safe->proc.saveUserPreset (name))
+                safe->refreshPresets (name);
+        }),
+        true);
 }
 
 static juce::Path bandIcon (int b, juce::Rectangle<float> r)
@@ -429,11 +635,12 @@ void SaturMBAudioProcessorEditor::paint (juce::Graphics& g)
                                              bgMid.withAlpha (0.6f), 0.0f, (float) graphB.getBottom(), false));
     g.fillRect (0, graphB.getY(), W, graphB.getHeight());
 
-    // iconos de tipo de filtro
+    // iconos de tipo de filtro (el de la banda seleccionada, mas grueso)
     for (int b = 0; b < kNumBands; ++b)
     {
-        g.setColour (ui::bandColour (b));
-        g.strokePath (bandIcon (b, iconArea[b].toFloat()), juce::PathStrokeType (2.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setColour (ui::bandColour (b).withAlpha (b == selected ? 1.0f : 0.65f));
+        g.strokePath (bandIcon (b, iconArea[b].toFloat()),
+                      juce::PathStrokeType (b == selected ? 3.2f : 2.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 
     // etiquetas de frecuencia
@@ -447,9 +654,22 @@ void SaturMBAudioProcessorEditor::paint (juce::Graphics& g)
         g.drawText (txt[i], juce::Rectangle<float> (x - 30.0f, (float) graphB.getBottom() + 6.0f, 60.0f, 22.0f), juce::Justification::centred);
     }
 
-    // tabla
+    // tabla con la columna seleccionada resaltada
     g.setColour (panelCol);
     g.fillRoundedRectangle (tableArea.toFloat(), 3.0f);
+    const int colW = tableArea.getWidth() / kNumBands;
+    g.setColour (ui::bandColour (selected).withAlpha (0.16f));
+    g.fillRoundedRectangle ((float) (tableArea.getX() + colW * selected + 2), (float) tableArea.getY() + 2.0f,
+                            (float) colW - 4.0f, (float) tableArea.getHeight() - 4.0f, 3.0f);
+
+    // panel de la banda seleccionada
+    g.setColour (juce::Colour (0xff1c1c3a));
+    g.fillRoundedRectangle (panelArea.toFloat(), 4.0f);
+    g.setColour (ui::bandColour (selected));
+    g.setFont (juce::FontOptions (17.0f, juce::Font::bold));
+    static const char* const kinds[kNumBands] = { "Shelf grave", "Campana", "Campana", "Campana", "Shelf agudo" };
+    g.drawText ("BANDA " + juce::String (selected + 1) + "  \xE2\x80\xA2  " + juce::String::fromUTF8 (kinds[selected]),
+                panelArea.getX() + 14, panelArea.getY() + 8, 340, 24, juce::Justification::centredLeft);
 
     // marca
     g.setColour (juce::Colour (0xff6c70a8));
@@ -460,21 +680,42 @@ void SaturMBAudioProcessorEditor::paint (juce::Graphics& g)
 void SaturMBAudioProcessorEditor::resized()
 {
     const int W = getWidth();
-    graph.setBounds (0, 64, W, 250);
 
-    const int colW = (tableArea = juce::Rectangle<int> (30, 350, W - 60, 190)).getWidth() / kNumBands;
+    presetBox.setBounds (16, 8, 230, 28);
+    saveBtn.setBounds (252, 8, 80, 28);
+    abBtn.setBounds (338, 8, 44, 28);
+    qualityLabel.setBounds (W - 250, 8, 80, 28);
+    qualityBox.setBounds (W - 164, 8, 148, 28);
+
+    graph.setBounds (0, 84, W, 240);
+
+    tableArea = juce::Rectangle<int> (30, 358, W - 60, 170);
+    const int colW = tableArea.getWidth() / kNumBands;
     for (int b = 0; b < kNumBands; ++b)
     {
-        iconArea[b] = juce::Rectangle<int> (30, 20, 34, 22).withCentre ({ tableArea.getX() + colW * b + colW / 2, 32 });
+        iconArea[b] = juce::Rectangle<int> (34, 22).withCentre ({ tableArea.getX() + colW * b + colW / 2, 62 });
         for (int row = 0; row < 5; ++row)
-            cells[b][row]->setBounds (tableArea.getX() + colW * b + 6, tableArea.getY() + 10 + row * 34, colW - 12, 30);
+            cells[b][row]->setBounds (tableArea.getX() + colW * b + 6, tableArea.getY() + 8 + row * 32, colW - 12, 30);
     }
 
-    const int ky = 590, kw = 100, kh = 74;
-    inKnob.slider.setBounds (W / 2 - 250 - kw / 2, ky, kw, kh + 20);
-    outKnob.slider.setBounds (W / 2 - kw / 2, ky, kw, kh + 20);
-    mixKnob.slider.setBounds (W / 2 + 250 - kw / 2, ky, kw, kh + 20);
-    inKnob.label.setBounds (inKnob.slider.getX(), ky - 20, kw, 20);
-    outKnob.label.setBounds (outKnob.slider.getX(), ky - 20, kw, 20);
-    mixKnob.label.setBounds (mixKnob.slider.getX(), ky - 20, kw, 20);
+    panelArea = juce::Rectangle<int> (30, 540, W - 60, 176);
+    const int bw = 70;
+    bypassBtn.setBounds (panelArea.getRight() - 12 - bw, panelArea.getY() + 8, bw, 26);
+    muteBtn.setBounds (bypassBtn.getX() - 6 - bw, panelArea.getY() + 8, bw, 26);
+    soloBtn.setBounds (muteBtn.getX() - 6 - bw, panelArea.getY() + 8, bw, 26);
+
+    const int kcol = (panelArea.getWidth() - 12) / kBandKnobs;
+    for (int i = 0; i < kBandKnobs; ++i)
+    {
+        const int x = panelArea.getX() + 6 + kcol * i;
+        bandKnobs[i].label.setBounds (x, panelArea.getY() + 40, kcol, 18);
+        bandKnobs[i].slider.setBounds (x, panelArea.getY() + 58, kcol, 112);
+    }
+
+    const int ky = 744, kw = 100, kh = 104;
+    inKnob.slider.setBounds (W / 2 - 250 - kw / 2, ky, kw, kh);
+    outKnob.slider.setBounds (W / 2 - kw / 2, ky, kw, kh);
+    mixKnob.slider.setBounds (W / 2 + 250 - kw / 2, ky, kw, kh);
+    for (auto* k : { &inKnob, &outKnob, &mixKnob })
+        k->label.setBounds (k->slider.getX(), ky - 20, kw, 20);
 }
