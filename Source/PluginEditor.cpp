@@ -419,8 +419,8 @@ static const char* const kKnobIds[8] = { "d", "y", "x", "l", "tb", "tm", "tt", "
 static const char* const kKnobNames[8] = { "Drive", "Din\xC3\xA1mica", "Mezcla", "Nivel", "Graves", "Medios", "Agudos", "Presencia" };
 static const bool kKnobBipolar[8] = { false, true, false, false, true, true, true, true };
 
-SaturMBAudioProcessorEditor::SaturMBAudioProcessorEditor (SaturMBAudioProcessor& p)
-    : AudioProcessorEditor (&p), proc (p), graph (p)
+SaturMBContent::SaturMBContent (SaturMBAudioProcessor& p)
+    : proc (p), graph (p)
 {
     setLookAndFeel (&lnf);
 
@@ -503,15 +503,15 @@ SaturMBAudioProcessorEditor::SaturMBAudioProcessorEditor (SaturMBAudioProcessor&
     refreshPresets();
     selectBand (0);
 
-    setSize (900, 860); // al final: resized() usa los componentes ya creados
+    setSize (kDesignW, kDesignH); // al final: resized() usa los componentes ya creados
 }
 
-SaturMBAudioProcessorEditor::~SaturMBAudioProcessorEditor()
+SaturMBContent::~SaturMBContent()
 {
     setLookAndFeel (nullptr);
 }
 
-void SaturMBAudioProcessorEditor::makeKnob (Knob& k, const juce::String& text, bool bipolar)
+void SaturMBContent::makeKnob (Knob& k, const juce::String& text, bool bipolar)
 {
     k.slider.setSliderStyle (juce::Slider::RotaryVerticalDrag);
     k.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 90, 18);
@@ -528,7 +528,7 @@ void SaturMBAudioProcessorEditor::makeKnob (Knob& k, const juce::String& text, b
     addAndMakeVisible (k.label);
 }
 
-void SaturMBAudioProcessorEditor::selectBand (int b)
+void SaturMBContent::selectBand (int b)
 {
     selected = juce::jlimit (0, kNumBands - 1, b);
     graph.selected = selected;
@@ -556,7 +556,7 @@ void SaturMBAudioProcessorEditor::selectBand (int b)
     repaint();
 }
 
-void SaturMBAudioProcessorEditor::refreshPresets (const juce::String& selectName)
+void SaturMBContent::refreshPresets (const juce::String& selectName)
 {
     presetBox.clear (juce::dontSendNotification);
     const auto& factory = SaturMBAudioProcessor::getFactoryPresetNames();
@@ -575,14 +575,14 @@ void SaturMBAudioProcessorEditor::refreshPresets (const juce::String& selectName
         presetBox.setText (selectName, juce::dontSendNotification);
 }
 
-void SaturMBAudioProcessorEditor::askPresetName()
+void SaturMBContent::askPresetName()
 {
     auto* aw = new juce::AlertWindow ("Guardar preset", "Nombre del preset:", juce::MessageBoxIconType::NoIcon, this);
     aw->addTextEditor ("name", "", "");
     aw->addButton ("Guardar", 1, juce::KeyPress (juce::KeyPress::returnKey));
     aw->addButton ("Cancelar", 0, juce::KeyPress (juce::KeyPress::escapeKey));
     aw->enterModalState (true,
-        juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<SaturMBAudioProcessorEditor> (this), aw] (int result)
+        juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<SaturMBContent> (this), aw] (int result)
         {
             if (result != 1 || safe == nullptr)
                 return;
@@ -624,7 +624,7 @@ static juce::Path bandIcon (int b, juce::Rectangle<float> r)
     return p;
 }
 
-void SaturMBAudioProcessorEditor::paint (juce::Graphics& g)
+void SaturMBContent::paint (juce::Graphics& g)
 {
     const int W = getWidth();
     const auto graphB = graph.getBounds();
@@ -677,7 +677,7 @@ void SaturMBAudioProcessorEditor::paint (juce::Graphics& g)
     g.drawText ("SaturMB", 16, getHeight() - 30, 120, 20, juce::Justification::left);
 }
 
-void SaturMBAudioProcessorEditor::resized()
+void SaturMBContent::resized()
 {
     const int W = getWidth();
 
@@ -718,4 +718,47 @@ void SaturMBAudioProcessorEditor::resized()
     mixKnob.slider.setBounds (W / 2 + 250 - kw / 2, ky, kw, kh);
     for (auto* k : { &inKnob, &outKnob, &mixKnob })
         k->label.setBounds (k->slider.getX(), ky - 20, kw, 20);
+}
+
+//==============================================================================
+// Ventana redimensionable
+//==============================================================================
+float SaturMBAudioProcessorEditor::fitScaleToScreen()
+{
+    float s = 1.0f;
+    if (auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+    {
+        const auto area = d->userArea;
+        if (area.getHeight() < 300 || area.getWidth() < 300)
+            return 1.0f; // pantalla no detectada: tamano normal
+        s = juce::jmin (1.0f,
+                        (float) (area.getHeight() - 110) / (float) SaturMBContent::kDesignH,
+                        (float) (area.getWidth() - 40) / (float) SaturMBContent::kDesignW);
+    }
+    return juce::jlimit (0.5f, 1.0f, s);
+}
+
+SaturMBAudioProcessorEditor::SaturMBAudioProcessorEditor (SaturMBAudioProcessor& p)
+    : AudioProcessorEditor (&p), proc (p), content (p)
+{
+    float s = proc.uiScale.load(); // leer antes: setResizeLimits dispara resized() y lo sobrescribiria
+    addAndMakeVisible (content);
+
+    const float w = (float) SaturMBContent::kDesignW, h = (float) SaturMBContent::kDesignH;
+    setResizable (true, true);
+    setResizeLimits (juce::roundToInt (w * 0.5f), juce::roundToInt (h * 0.5f),
+                     juce::roundToInt (w * 1.5f), juce::roundToInt (h * 1.5f));
+    getConstrainer()->setFixedAspectRatio ((double) w / (double) h);
+
+    if (s < 0.5f || s > 1.5f)
+        s = fitScaleToScreen();
+    setSize (juce::roundToInt (w * s), juce::roundToInt (h * s));
+}
+
+void SaturMBAudioProcessorEditor::resized()
+{
+    const float s = (float) getWidth() / (float) SaturMBContent::kDesignW;
+    content.setBounds (0, 0, SaturMBContent::kDesignW, SaturMBContent::kDesignH);
+    content.setTransform (juce::AffineTransform::scale (s));
+    proc.uiScale = s;
 }

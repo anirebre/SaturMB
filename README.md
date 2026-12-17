@@ -41,6 +41,8 @@ Oversampling elegible para reducir aliasing. Latencia informada al host (compens
 - **Tone**: Graves (120 Hz), Medios (900 Hz), Agudos (4 kHz) y Presencia (10 kHz), ±12 dB sobre la señal saturada.
 - **Solo**: oír solo la saturación de las bandas con solo. **Mute**: la banda no añade nada. **Bypass**: la banda añade solo el EQ limpio, sin saturar.
 
+**Ventana**: se redimensiona arrastrando la esquina inferior derecha (mantiene la proporción) y abre ajustada al tamaño de tu pantalla; el tamaño se recuerda por proyecto.
+
 **Globales**: Entrada, Salida, Mezcla y Calidad (oversampling Normal, 2x, 4x u 8x; la latencia se informa al host).
 
 **Presets**: 8 de fábrica, guardar los tuyos (carpeta `%APPDATA%\SaturMB\Presets`) y botón A/B para comparar dos estados.

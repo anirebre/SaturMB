@@ -52,6 +52,8 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
 
+    std::atomic<float> uiScale { 0.0f }; // tamano de la ventana (0 = automatico)
+
 private:
     void pullParameters();
     void selectOversampling (int index);

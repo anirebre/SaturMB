@@ -278,14 +278,20 @@ juce::AudioProcessorEditor* SaturMBAudioProcessor::createEditor()
 void SaturMBAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     if (auto xml = apvts.copyState().createXml())
+    {
+        xml->setAttribute ("uiScale", (double) uiScale.load());
         copyXmlToBinary (*xml, destData);
+    }
 }
 
 void SaturMBAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
         if (xml->hasTagName (apvts.state.getType()))
+        {
+            uiScale = (float) xml->getDoubleAttribute ("uiScale", 0.0);
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
+        }
 }
 
 //==============================================================================

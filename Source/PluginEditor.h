@@ -83,11 +83,13 @@ public:
     void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos, float start, float end, juce::Slider&) override;
 };
 
-class SaturMBAudioProcessorEditor : public juce::AudioProcessorEditor
+// Contenido de la interfaz con tamano de diseno fijo (900x860); el editor lo escala
+class SaturMBContent : public juce::Component
 {
 public:
-    explicit SaturMBAudioProcessorEditor (SaturMBAudioProcessor&);
-    ~SaturMBAudioProcessorEditor() override;
+    static constexpr int kDesignW = 900, kDesignH = 860;
+    explicit SaturMBContent (SaturMBAudioProcessor&);
+    ~SaturMBContent() override;
     void paint (juce::Graphics&) override;
     void resized() override;
 
@@ -129,6 +131,21 @@ private:
 
     int selected = 0;
     juce::Rectangle<int> tableArea, panelArea, iconArea[saturmb::kNumBands];
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SaturMBContent)
+};
+
+// Ventana del plugin: redimensionable (proporcion fija) y escala el contenido
+class SaturMBAudioProcessorEditor : public juce::AudioProcessorEditor
+{
+public:
+    explicit SaturMBAudioProcessorEditor (SaturMBAudioProcessor&);
+    void resized() override;
+
+private:
+    static float fitScaleToScreen();
+    SaturMBAudioProcessor& proc;
+    SaturMBContent content;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SaturMBAudioProcessorEditor)
 };
