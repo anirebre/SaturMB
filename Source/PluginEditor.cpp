@@ -500,6 +500,19 @@ SaturMBContent::SaturMBContent (SaturMBAudioProcessor& p)
     addAndMakeVisible (qualityBox);
     qualityAtt = std::make_unique<ComboAtt> (proc.apvts, "os", qualityBox);
 
+    sizeBox.setTextWhenNothingSelected (juce::String::fromUTF8 ("Tama\xC3\xB1o de ventana"));
+    static const char* const sizeNames[7] = { "50 %", "60 %", "70 %", "80 %", "90 %", "100 %", "125 %" };
+    for (int i = 0; i < 7; ++i)
+        sizeBox.addItem (sizeNames[i], i + 1);
+    sizeBox.onChange = [this]
+    {
+        static const float scales[7] = { 0.5f, 0.6f, 0.7f, 0.8f, 0.9f, 1.0f, 1.25f };
+        const int id = sizeBox.getSelectedId();
+        if (id >= 1 && id <= 7 && onSizeChosen)
+            onSizeChosen (scales[id - 1]);
+    };
+    addAndMakeVisible (sizeBox);
+
     refreshPresets();
     selectBand (0);
 
@@ -684,6 +697,7 @@ void SaturMBContent::resized()
     presetBox.setBounds (16, 8, 230, 28);
     saveBtn.setBounds (252, 8, 80, 28);
     abBtn.setBounds (338, 8, 44, 28);
+    sizeBox.setBounds (400, 8, 170, 28);
     qualityLabel.setBounds (W - 250, 8, 80, 28);
     qualityBox.setBounds (W - 164, 8, 148, 28);
 
@@ -731,9 +745,10 @@ float SaturMBAudioProcessorEditor::fitScaleToScreen()
         const auto area = d->userArea;
         if (area.getHeight() < 300 || area.getWidth() < 300)
             return 1.0f; // pantalla no detectada: tamano normal
-        s = juce::jmin (1.0f,
-                        (float) (area.getHeight() - 110) / (float) SaturMBContent::kDesignH,
-                        (float) (area.getWidth() - 40) / (float) SaturMBContent::kDesignW);
+        // margen amplio: la ventana de FL Studio anade barra de titulo y bordes
+        s = juce::jmin (0.85f,
+                        (float) (area.getHeight() - 200) / (float) SaturMBContent::kDesignH,
+                        (float) (area.getWidth() - 80) / (float) SaturMBContent::kDesignW);
     }
     return juce::jlimit (0.5f, 1.0f, s);
 }
@@ -743,6 +758,11 @@ SaturMBAudioProcessorEditor::SaturMBAudioProcessorEditor (SaturMBAudioProcessor&
 {
     float s = proc.uiScale.load(); // leer antes: setResizeLimits dispara resized() y lo sobrescribiria
     addAndMakeVisible (content);
+    content.onSizeChosen = [this] (float scale)
+    {
+        setSize (juce::roundToInt ((float) SaturMBContent::kDesignW * scale),
+                 juce::roundToInt ((float) SaturMBContent::kDesignH * scale));
+    };
 
     const float w = (float) SaturMBContent::kDesignW, h = (float) SaturMBContent::kDesignH;
     setResizable (true, true);

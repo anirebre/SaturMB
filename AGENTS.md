@@ -80,7 +80,7 @@ Si el CI falla, el usuario puede pegar el error del paso rojo.
 ## Estado actual (v2)
 Hecho: EQ paralelo 5 bandas; 17 estilos; Drive, Mezcla, Nivel, Dinamica y Tone por banda; Solo/Mute/Bypass; canal Stereo/Mid/Side;
 oversampling 2x/4x/8x; 8 presets de fabrica + presets de usuario (`%APPDATA%\SaturMB\Presets\*.xml`) + A/B;
-analizador de espectro (FFT 2048); ventana redimensionable (proporcion fija, escala guardada en el estado).
+analizador de espectro (FFT 2048); ventana redimensionable (proporcion fija, escala guardada en el estado) con selector de tamano 50-125 % en la cabecera (por si la esquina queda fuera de la pantalla); tamano inicial = ajuste a la pantalla con margen amplio (max 85 %).
 
 Incierto / hay que afinar de oido (el usuario debe probar en FL Studio):
 - Umbrales y tiempos de la dinamica (`BandDynamics` en `Engine.h`: compresor umbral -20 dB, gate -50..-20 dB).

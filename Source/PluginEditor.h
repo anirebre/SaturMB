@@ -88,6 +88,7 @@ class SaturMBContent : public juce::Component
 {
 public:
     static constexpr int kDesignW = 900, kDesignH = 860;
+    std::function<void (float)> onSizeChosen; // el editor cambia el tamano de la ventana
     explicit SaturMBContent (SaturMBAudioProcessor&);
     ~SaturMBContent() override;
     void paint (juce::Graphics&) override;
@@ -128,6 +129,8 @@ private:
     juce::TextButton saveBtn { "Guardar" }, abBtn { "A" };
     juce::Label qualityLabel;
     std::unique_ptr<ComboAtt> qualityAtt;
+
+    juce::ComboBox sizeBox;
 
     int selected = 0;
     juce::Rectangle<int> tableArea, panelArea, iconArea[saturmb::kNumBands];
