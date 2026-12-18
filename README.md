@@ -48,11 +48,16 @@ Oversampling elegible para reducir aliasing. Latencia informada al host (compens
 **Presets**: 8 de fábrica, guardar los tuyos (carpeta `%APPDATA%\SaturMB\Presets`) y botón A/B para comparar dos estados.
 
 ## Compilar / descargar
-Cada push a `main` compila en GitHub Actions: pestaña **Actions** → último run → artefacto `SaturMB-VST3-Windows`.
-Para publicar una release: `git tag v1.0.0 && git push --tags`.
+La compilación se hace en **GitHub Actions**; no necesitas instalar Visual Studio.
+1. Entra en la pestaña **Actions** del repositorio y abre el último run en verde.
+2. Descarga el artefacto `SaturMB-VST3-Windows` (zip) y descomprímelo.
+3. Cierra FL Studio y copia la carpeta `SaturMB.vst3` a `C:\Program Files\Common Files\VST3\` (no a `Steinberg\VstPlugins`, que es de VST2).
+4. En FL Studio: *Options > Manage plugins > Find installed plugins*. Aparece en *Installed > Effects*.
 
-Instalación: copia la carpeta `SaturMB.vst3` a `C:\Program Files\Common Files\VST3\` y reescanea plugins en FL Studio.
+Para publicar una versión descargable: `git tag v1.0.0 && git push --tags` (crea una Release con el zip).
 
-Compilación local: `cmake -B build -G "Visual Studio 17 2022" -A x64 && cmake --build build --config Release --target SaturMB_VST3`
+Opcional, compilación local: `cmake -B build -G "Visual Studio 17 2022" -A x64 && cmake --build build --config Release --target SaturMB_VST3`
+
+Si la ventana no cabe en tu pantalla: usa el selector **Tamaño de ventana** (50 %–125 %) de la cabecera.
 
 Licencia: JUCE se usa bajo AGPLv3/comercial; este proyecto debe respetar esa licencia.

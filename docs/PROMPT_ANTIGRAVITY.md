@@ -3,8 +3,7 @@
 Abre la carpeta del proyecto (clonada de https://github.com/anirebre/SaturMB) como workspace y pega el texto de abajo.
 Completa solo lo que está entre [CORCHETES].
 
-Requisitos en Windows para compilar localmente: Git, Visual Studio 2022 Community (carga "Desarrollo de escritorio con C++") y CMake 3.22+.
-Si no los tienes, el agente puede programar y la compilación se hace con GitHub Actions (pestaña Actions del repositorio).
+La compilación oficial se hace en **GitHub Actions** al hacer push a `main`: no necesitas instalar Visual Studio ni CMake. Solo necesitas Git y tener iniciada tu sesión de GitHub en el equipo para que el agente pueda hacer push.
 
 ---
 
@@ -21,7 +20,8 @@ El proyecto YA EXISTE en este repositorio: SaturMB, un plugin VST3 para FL Studi
 - Capturas: imagen de inspiración visual de Spectre [ADJUNTA o "no la tengo a mano"]. La interfaz actual de SaturMB está en el repositorio.
 - Audios originales y procesados: no tengo.
 - Mi Windows y FL Studio: [VERSIONES]
-- Mi computadora de desarrollo: [SISTEMA, y si tengo Visual Studio 2022 y CMake instalados]
+- Mi computadora de desarrollo: [SISTEMA]. NO tengo Visual Studio ni CMake y no quiero instalarlos: la compilación es en GitHub.
+- Mi pantalla: [RESOLUCIÓN, p. ej. 1366x768] y escala de Windows [100 % / 125 % / 150 %].
 
 2. OBJETIVO Y LÍMITES
 Plugin original. No copies ni descompiles código de FabFilter ni de Wavesfactory, y no uses sus nombres, logos, presets, imágenes ni interfaz. Implementa funciones equivalentes con algoritmos propios.
@@ -51,17 +51,19 @@ Entrada → ganancia → [oversampling] → por banda: EQ − original = diferen
 - Suavizado de parámetros para evitar clics.
 - Estéreo, distintas frecuencias de muestreo y tamaños de buffer.
 - `setSize()` siempre al final del constructor del editor.
+- **Compilación en GitHub:** la versión compilada se obtiene solo con GitHub Actions. Tras cada etapa: haz commit y push a `main`, espera el resultado del workflow, léelo y, si falla, explícame la causa y corrígelo antes de pedirme más pruebas. Dime exactamente qué run y qué artefacto descargar. No me pidas instalar herramientas de compilación.
+- **Tamaño de la interfaz:** debe verse COMPLETA en 1366x768 (verifícalo con una captura a escala 0.6), mantener el selector de tamaño de la cabecera y abrir ajustada a mi pantalla con margen amplio. Nunca agrandes la ventana de diseño (900x860) sin avisarme: reorganiza los controles.
 
 8. FORMA DE TRABAJAR
-a) Primero (sin escribir código): confirma que leíste el proyecto resumiéndome en 5 líneas el motor; ejecuta `Tests/dsp_test.cpp` y dime el resultado; y entrégame, para la mejora que pedí, la lista de funciones, los parámetros nuevos (nombre | mín | máx | inicial | unidad), el cambio en el flujo de señal y un plan por etapas. Separa lo CONFIRMADO por los archivos y el código de lo SUPUESTO. Espera mi aprobación.
+a) Primero (sin escribir código): confirma que leíste el proyecto resumiéndome en 5 líneas el motor; ejecuta `Tests/dsp_test.cpp` si hay un compilador de C++ en mi equipo (si no, confirma que el trabajo `dsp-test` de GitHub Actions está en verde); y entrégame, para la mejora que pedí, la lista de funciones, los parámetros nuevos (nombre | mín | máx | inicial | unidad), el cambio en el flujo de señal y un plan por etapas. Separa lo CONFIRMADO por los archivos y el código de lo SUPUESTO. Espera mi aprobación.
 b) No inventes datos. Si no puedes leer un archivo o falta algo importante, dímelo y pregunta.
 c) Implementa una función a la vez, con commits pequeños y claros en español.
-d) En cada etapa indica qué archivos cambiaste, cómo compilar y cómo probarlo en FL Studio.
+d) En cada etapa indica qué archivos cambiaste, confirma que GitHub Actions compiló en verde (o explica el error) y dime cómo probarlo en FL Studio (qué artefacto descargar y dónde copiarlo).
 e) Nunca digas que algo funciona si no lo probaste. Separa lo comprobado (pruebas numéricas, compilación) de lo pendiente (el sonido: lo pruebo yo en FL Studio).
 f) Si hay un error, explica la causa antes de corregirlo.
 g) No cambies IDs de parámetros ni el orden de los estilos (rompe presets y proyectos). Los estilos nuevos van al final.
 
 9. CRITERIO DE TERMINADO
-Compila, carga en FL Studio, produce el resultado esperado, no genera clics ni cierres, y conserva los ajustes al reabrir el proyecto. Las pruebas en FL Studio las haré yo y te diré el resultado.
+Compila en GitHub Actions (en verde), carga en FL Studio, se ve completo en mi pantalla, produce el resultado esperado, no genera clics ni cierres, y conserva los ajustes al reabrir el proyecto. Las pruebas en FL Studio las haré yo y te diré el resultado.
 
 Empieza por el paso 8a. No escribas código todavía.
