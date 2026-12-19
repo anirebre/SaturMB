@@ -141,6 +141,9 @@ BandGraph::BandGraph (SaturMBAudioProcessor& p) : proc (p)
 
 void BandGraph::timerCallback()
 {
+    if (! isShowing() || getWidth() <= 0 || getHeight() <= 0)
+        return;
+
     proc.copyScope (fftBuf.data(), kFftSize);
     std::fill (fftBuf.begin() + kFftSize, fftBuf.end(), 0.0f);
     window.multiplyWithWindowingTable (fftBuf.data(), (size_t) kFftSize);
@@ -240,6 +243,9 @@ void BandGraph::drawSpectrum (juce::Graphics& g, float baseY)
 
 void BandGraph::paint (juce::Graphics& g)
 {
+    if (getWidth() <= 0 || getHeight() <= 0)
+        return;
+
     const auto bounds = getLocalBounds().toFloat();
     const float w = bounds.getWidth(), baseY = gainToY (0.0f);
 
@@ -326,8 +332,8 @@ void BandGraph::paint (juce::Graphics& g)
         g.setFont (font);
         const float pillW = std::max (58.0f, font.getStringWidthFloat (label) + 14.0f);
         const float pillH = 20.0f;
-        const float px = juce::jlimit (4.0f, w - pillW - 4.0f, cx + 10.0f);
-        const float py = juce::jlimit (4.0f, bounds.getHeight() - pillH - 4.0f, mousePos.y - pillH - 6.0f);
+        const float px = juce::jlimit (4.0f, std::max (4.0f, w - pillW - 4.0f), cx + 10.0f);
+        const float py = juce::jlimit (4.0f, std::max (4.0f, bounds.getHeight() - pillH - 4.0f), mousePos.y - pillH - 6.0f);
         const juce::Rectangle<float> pill (px, py, pillW, pillH);
 
         g.setColour (juce::Colour (0xff222222).withAlpha (0.92f));
@@ -438,6 +444,8 @@ void DarkKnobLnF::drawRotarySlider (juce::Graphics& g, int x, int y, int w, int 
 {
     const auto area = juce::Rectangle<float> ((float) x, (float) y, (float) w, (float) h).reduced (4.0f);
     const float d = juce::jmin (area.getWidth(), area.getHeight());
+    if (d <= 8.0f)
+        return;
     const auto r = juce::Rectangle<float> (d, d).withCentre (area.getCentre());
     const float cx = r.getCentreX(), cy = r.getCentreY();
     const float trackThick = juce::jlimit (3.5f, 6.0f, d * 0.085f);
@@ -889,10 +897,9 @@ SaturMBAudioProcessorEditor::SaturMBAudioProcessorEditor (SaturMBAudioProcessor&
     };
 
     const float w = (float) SaturMBContent::kDesignW, h = (float) SaturMBContent::kDesignH;
-    setResizable (true, true);
-    setResizeLimits (juce::roundToInt (w * 0.5f), juce::roundToInt (h * 0.5f),
-                     juce::roundToInt (w * 1.5f), juce::roundToInt (h * 1.5f));
-    getConstrainer()->setFixedAspectRatio ((double) w / (double) h);
+    // Evita bucles de redimensionado en FL Studio Patcher al usar setFixedAspectRatio con ventana incrustada;
+    // el tamano se cambia desde el selector "Tamano de ventana" (50 %-125 %).
+    setResizable (false, false);
 
     if (s < 0.5f || s > 1.5f)
         s = fitScaleToScreen();
@@ -901,8 +908,12 @@ SaturMBAudioProcessorEditor::SaturMBAudioProcessorEditor (SaturMBAudioProcessor&
 
 void SaturMBAudioProcessorEditor::resized()
 {
+    if (getWidth() <= 0 || getHeight() <= 0)
+        return;
+
     const float s = (float) getWidth() / (float) SaturMBContent::kDesignW;
     content.setBounds (0, 0, SaturMBContent::kDesignW, SaturMBContent::kDesignH);
     content.setTransform (juce::AffineTransform::scale (s));
-    proc.uiScale = s;
+    if (s >= 0.5f && s <= 1.5f)
+        proc.uiScale = s;
 }
