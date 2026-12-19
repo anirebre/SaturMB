@@ -5,7 +5,7 @@ namespace ui
 {
 inline juce::Colour bandColour (int b)
 {
-    static const juce::uint32 c[saturmb::kNumBands] = { 0xffd63af0, 0xff8a4cf5, 0xff6a5cf5, 0xff4a8df5, 0xff3fb4ee };
+    static const juce::uint32 c[saturmb::kNumBands] = { 0xffff2a00, 0xffff521a, 0xffff7a29, 0xffd04a2b, 0xffc0c0c0 };
     return juce::Colour (c[b]);
 }
 } // namespace ui

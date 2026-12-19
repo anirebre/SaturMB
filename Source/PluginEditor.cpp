@@ -5,8 +5,9 @@ using namespace saturmb;
 namespace
 {
 constexpr float kMinHz = 20.0f, kMaxHz = 20000.0f;
-const juce::Colour bgTop (0xff101a4c), bgMid (0xff0c1038), bgBottom (0xff0f0f2a), panelCol (0xff23233f);
-const juce::Colour textDim (0xffb8bde0);
+const juce::Colour bgTop (0xff383838), bgMid (0xff242424), bgBottom (0xff252525), panelCol (0xff333333);
+const juce::Colour panelDark (0xff292929), borderCol (0xff484848), plateCol (0xff464646);
+const juce::Colour textDim (0xffc0c0c0), accentRed (0xffff2a00);
 } // namespace
 
 //==============================================================================
@@ -87,7 +88,7 @@ void ValueCell::mouseDoubleClick (const juce::MouseEvent&)
         return;
     editor = std::make_unique<juce::TextEditor>();
     editor->setJustification (juce::Justification::centred);
-    editor->setColour (juce::TextEditor::backgroundColourId, juce::Colour (0xff111128));
+    editor->setColour (juce::TextEditor::backgroundColourId, juce::Colour (0xff1e1e1e));
     editor->setColour (juce::TextEditor::textColourId, colour);
     editor->setColour (juce::TextEditor::outlineColourId, colour);
     editor->setText (param.getCurrentValueAsText(), false);
@@ -243,7 +244,7 @@ void BandGraph::paint (juce::Graphics& g)
     const float w = bounds.getWidth(), baseY = gainToY (0.0f);
 
     // rejilla
-    g.setColour (juce::Colour (0xff2b3a7a).withAlpha (0.35f));
+    g.setColour (juce::Colour (0xff4d4d4d).withAlpha (0.30f));
     for (float decade = 10.0f; decade <= 10000.0f; decade *= 10.0f)
         for (int m = 1; m <= 9; ++m)
         {
@@ -329,9 +330,9 @@ void BandGraph::paint (juce::Graphics& g)
         const float py = juce::jlimit (4.0f, bounds.getHeight() - pillH - 4.0f, mousePos.y - pillH - 6.0f);
         const juce::Rectangle<float> pill (px, py, pillW, pillH);
 
-        g.setColour (juce::Colour (0xff14142b).withAlpha (0.90f));
+        g.setColour (juce::Colour (0xff222222).withAlpha (0.92f));
         g.fillRoundedRectangle (pill, 4.0f);
-        g.setColour (juce::Colour (0xff3a3a66));
+        g.setColour (juce::Colour (0xff545454));
         g.drawRoundedRectangle (pill, 4.0f, 1.0f);
         g.setColour (juce::Colours::white);
         g.drawText (label, pill, juce::Justification::centred, false);
@@ -419,38 +420,103 @@ void BandGraph::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWhee
 //==============================================================================
 DarkKnobLnF::DarkKnobLnF()
 {
-    setColour (juce::ComboBox::backgroundColourId, panelCol);
-    setColour (juce::ComboBox::textColourId, juce::Colour (0xffd9dcf5));
-    setColour (juce::ComboBox::outlineColourId, juce::Colour (0xff3a3a66));
-    setColour (juce::ComboBox::arrowColourId, juce::Colour (0xffb8bde0));
-    setColour (juce::PopupMenu::backgroundColourId, juce::Colour (0xff1a1a38));
-    setColour (juce::PopupMenu::textColourId, juce::Colour (0xffd9dcf5));
-    setColour (juce::PopupMenu::highlightedBackgroundColourId, juce::Colour (0xff6a5cf5));
-    setColour (juce::PopupMenu::headerTextColourId, juce::Colour (0xff8a8fc0));
-    setColour (juce::TextButton::buttonColourId, panelCol);
-    setColour (juce::TextButton::textColourOffId, juce::Colour (0xffd9dcf5));
+    setColour (juce::ComboBox::backgroundColourId, juce::Colour (0xff3a3a3a));
+    setColour (juce::ComboBox::textColourId, juce::Colour (0xffdedede));
+    setColour (juce::ComboBox::outlineColourId, juce::Colour (0xff525252));
+    setColour (juce::ComboBox::arrowColourId, juce::Colour (0xffbdbdbd));
+    setColour (juce::PopupMenu::backgroundColourId, juce::Colour (0xff2a2a2a));
+    setColour (juce::PopupMenu::textColourId, juce::Colour (0xffdedede));
+    setColour (juce::PopupMenu::highlightedBackgroundColourId, juce::Colour (0xffb82400));
+    setColour (juce::PopupMenu::headerTextColourId, juce::Colour (0xff9a9a9a));
+    setColour (juce::TextButton::buttonColourId, juce::Colour (0xff404040));
+    setColour (juce::TextButton::textColourOffId, juce::Colour (0xffd4d4d4));
     setColour (juce::TextButton::textColourOnId, juce::Colours::white);
     setColour (juce::Label::textColourId, textDim);
 }
 
 void DarkKnobLnF::drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h, float pos, float start, float end, juce::Slider& s)
 {
-    const auto area = juce::Rectangle<float> ((float) x, (float) y, (float) w, (float) h).reduced (6.0f);
+    const auto area = juce::Rectangle<float> ((float) x, (float) y, (float) w, (float) h).reduced (4.0f);
     const float d = juce::jmin (area.getWidth(), area.getHeight());
     const auto r = juce::Rectangle<float> (d, d).withCentre (area.getCentre());
-    const auto c = s.findColour (juce::Slider::rotarySliderFillColourId);
+    const float cx = r.getCentreX(), cy = r.getCentreY();
+    const float trackThick = juce::jlimit (3.5f, 6.0f, d * 0.085f);
+    const float arcRadius = (d - trackThick) * 0.5f;
 
+    // Anillo exterior oscuro empotrado
+    g.setColour (juce::Colour (0xff1a1a1a));
+    g.fillEllipse (r.reduced (0.5f));
+    g.setColour (juce::Colour (0xff484848).withAlpha (0.65f));
+    g.drawEllipse (r.reduced (0.5f), 1.0f);
+
+    // Pista del arco inactivo
     juce::Path track;
-    track.addCentredArc (r.getCentreX(), r.getCentreY(), d / 2.0f, d / 2.0f, 0.0f, start, end, true);
-    g.setColour (juce::Colour (0xff25254a));
-    g.strokePath (track, juce::PathStrokeType (3.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    track.addCentredArc (cx, cy, arcRadius, arcRadius, 0.0f, start, end, true);
+    g.setColour (juce::Colour (0xff262626));
+    g.strokePath (track, juce::PathStrokeType (trackThick, juce::PathStrokeType::curved, juce::PathStrokeType::butt));
 
+    // Arco activo (rojo/naranja estilo Fruity Blood Overdrive)
     const float angle = start + pos * (end - start);
     const float from = s.getProperties()["bipolar"] ? start + 0.5f * (end - start) : start;
-    juce::Path val;
-    val.addCentredArc (r.getCentreX(), r.getCentreY(), d / 2.0f, d / 2.0f, 0.0f, juce::jmin (from, angle), juce::jmax (from, angle), true);
-    g.setColour (c);
-    g.strokePath (val, juce::PathStrokeType (3.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    const float a0 = juce::jmin (from, angle), a1 = juce::jmax (from, angle);
+    if (a1 - a0 > 0.005f)
+    {
+        const auto c = s.findColour (juce::Slider::rotarySliderFillColourId);
+        juce::Path val;
+        val.addCentredArc (cx, cy, arcRadius, arcRadius, 0.0f, a0, a1, true);
+        g.setColour (juce::Colour (0xff111111));
+        g.strokePath (val, juce::PathStrokeType (trackThick + 1.2f, juce::PathStrokeType::curved, juce::PathStrokeType::butt));
+        g.setColour (c);
+        g.strokePath (val, juce::PathStrokeType (trackThick - 0.5f, juce::PathStrokeType::curved, juce::PathStrokeType::butt));
+    }
+
+    // Sombra suave bajo el cuerpo de la perilla
+    const float bodyD = d * 0.74f;
+    const auto body = juce::Rectangle<float> (bodyD, bodyD).withCentre ({ cx, cy });
+    g.setColour (juce::Colours::black.withAlpha (0.55f));
+    g.fillEllipse (body.translated (0.0f, 1.5f));
+
+    // Bisel metalico oscuro
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff4e4e4e), cx, body.getY(),
+                                             juce::Colour (0xff0e0e0e), cx, body.getBottom(), false));
+    g.fillEllipse (body);
+
+    // Tapa interior grafito oscura
+    const auto cap = body.reduced (bodyD * 0.09f);
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff3a3a3a), cx, cap.getY(),
+                                             juce::Colour (0xff181818), cx, cap.getBottom(), false));
+    g.fillEllipse (cap);
+
+    // Brillo diagonal especular sutil (efecto cristal/metal pulido)
+    {
+        juce::Graphics::ScopedSaveState ss (g);
+        juce::Path clip;
+        clip.addEllipse (cap.reduced (0.5f));
+        g.reduceClipRegion (clip);
+
+        juce::Path sheen;
+        sheen.startNewSubPath (cap.getX() - 4.0f, cap.getY() - 4.0f);
+        sheen.lineTo (cap.getRight() + 4.0f, cap.getY() - 4.0f);
+        sheen.lineTo (cap.getRight() + 4.0f, cy + cap.getHeight() * 0.08f);
+        sheen.lineTo (cap.getX() - 4.0f, cy - cap.getHeight() * 0.16f);
+        sheen.closeSubPath();
+
+        g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.18f), cx, cap.getY(),
+                                                 juce::Colours::white.withAlpha (0.03f), cx, cy, false));
+        g.fillPath (sheen);
+    }
+
+    // Borde sutil de la tapa
+    g.setColour (juce::Colour (0xff565656).withAlpha (0.45f));
+    g.drawEllipse (cap, 0.9f);
+
+    // Indicador rojo en el borde de la perilla
+    const float rad = bodyD * 0.5f;
+    const float pIn = rad * 0.62f, pOut = rad * 0.96f;
+    const float sinA = std::sin (angle), cosA = -std::cos (angle);
+    g.setColour (accentRed);
+    g.drawLine (cx + sinA * pIn, cy + cosA * pIn, cx + sinA * pOut, cy + cosA * pOut,
+                juce::jlimit (1.8f, 2.8f, d * 0.042f));
 }
 
 //==============================================================================
@@ -498,11 +564,11 @@ SaturMBContent::SaturMBContent (SaturMBAudioProcessor& p)
     makeKnob (inKnob, "Entrada", true);
     makeKnob (outKnob, "Salida", true);
     makeKnob (mixKnob, "Mezcla", false);
-    inKnob.slider.setColour (juce::Slider::rotarySliderFillColourId, ui::bandColour (0));
-    outKnob.slider.setColour (juce::Slider::rotarySliderFillColourId, ui::bandColour (2));
-    mixKnob.slider.setColour (juce::Slider::rotarySliderFillColourId, ui::bandColour (4));
+    inKnob.slider.setColour (juce::Slider::rotarySliderFillColourId, accentRed);
+    outKnob.slider.setColour (juce::Slider::rotarySliderFillColourId, accentRed);
+    mixKnob.slider.setColour (juce::Slider::rotarySliderFillColourId, accentRed);
     for (auto* k : { &inKnob, &outKnob, &mixKnob })
-        k->slider.setColour (juce::Slider::textBoxTextColourId, k->slider.findColour (juce::Slider::rotarySliderFillColourId).brighter (0.2f));
+        k->slider.setColour (juce::Slider::textBoxTextColourId, juce::Colour (0xffdedede));
     inAtt = std::make_unique<SliderAtt> (proc.apvts, "input", inKnob.slider);
     outAtt = std::make_unique<SliderAtt> (proc.apvts, "output", outKnob.slider);
     mixAtt = std::make_unique<SliderAtt> (proc.apvts, "mix", mixKnob.slider);
@@ -586,21 +652,20 @@ void SaturMBContent::selectBand (int b)
 {
     selected = juce::jlimit (0, kNumBands - 1, b);
     graph.selected = selected;
-    const auto c = ui::bandColour (selected);
 
     for (int i = 0; i < kBandKnobs; ++i)
     {
         auto& k = bandKnobs[i];
         k.attach.reset(); // desconectar antes de reconectar a otro parametro
-        k.slider.setColour (juce::Slider::rotarySliderFillColourId, c);
-        k.slider.setColour (juce::Slider::textBoxTextColourId, c.brighter (0.2f));
+        k.slider.setColour (juce::Slider::rotarySliderFillColourId, accentRed);
+        k.slider.setColour (juce::Slider::textBoxTextColourId, juce::Colour (0xffdedede));
         k.attach = std::make_unique<SliderAtt> (proc.apvts, SaturMBAudioProcessor::idFor (kKnobIds[i], selected), k.slider);
     }
 
     soloAtt.reset(); muteAtt.reset(); bypassAtt.reset();
     for (auto* btn : { &soloBtn, &muteBtn, &bypassBtn })
     {
-        btn->setColour (juce::TextButton::buttonOnColourId, c.darker (0.2f));
+        btn->setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffb82400));
         btn->setColour (juce::TextButton::textColourOnId, juce::Colours::white);
     }
     soloAtt = std::make_unique<ButtonAtt> (proc.apvts, SaturMBAudioProcessor::idFor ("so", selected), soloBtn);
@@ -698,7 +763,7 @@ void SaturMBContent::paint (juce::Graphics& g)
     }
 
     // etiquetas de frecuencia
-    g.setColour (juce::Colour (0xffd9dcf5));
+    g.setColour (juce::Colour (0xffd2d2d2));
     g.setFont (juce::FontOptions (16.0f));
     const float marks[] = { 30, 100, 300, 1000, 3000, 10000 };
     const char* txt[] = { "30", "100", "300", "1k", "3k", "10k" };
@@ -710,23 +775,41 @@ void SaturMBContent::paint (juce::Graphics& g)
 
     // tabla con la columna seleccionada resaltada
     g.setColour (panelCol);
-    g.fillRoundedRectangle (tableArea.toFloat(), 3.0f);
+    g.fillRoundedRectangle (tableArea.toFloat(), 4.0f);
+    g.setColour (borderCol);
+    g.drawRoundedRectangle (tableArea.toFloat(), 4.0f, 1.0f);
     const int colW = tableArea.getWidth() / kNumBands;
-    g.setColour (ui::bandColour (selected).withAlpha (0.16f));
+    g.setColour (ui::bandColour (selected).withAlpha (0.14f));
     g.fillRoundedRectangle ((float) (tableArea.getX() + colW * selected + 2), (float) tableArea.getY() + 2.0f,
                             (float) colW - 4.0f, (float) tableArea.getHeight() - 4.0f, 3.0f);
 
     // panel de la banda seleccionada
-    g.setColour (juce::Colour (0xff1c1c3a));
+    g.setColour (panelDark);
     g.fillRoundedRectangle (panelArea.toFloat(), 4.0f);
+    g.setColour (borderCol);
+    g.drawRoundedRectangle (panelArea.toFloat(), 4.0f, 1.0f);
     g.setColour (ui::bandColour (selected));
     g.setFont (juce::FontOptions (17.0f, juce::Font::bold));
     static const char* const kinds[kNumBands] = { "Shelf grave", "Campana", "Campana", "Campana", "Shelf agudo" };
     g.drawText ("BANDA " + juce::String (selected + 1) + "  \xE2\x80\xA2  " + juce::String::fromUTF8 (kinds[selected]),
                 panelArea.getX() + 14, panelArea.getY() + 8, 340, 24, juce::Justification::centredLeft);
 
+    // placas oscuras bajo las etiquetas de las perillas (estilo Fruity Blood Overdrive)
+    auto drawPlate = [&] (const juce::Rectangle<int>& b)
+    {
+        const auto rf = b.toFloat().reduced (4.0f, 0.0f);
+        g.setColour (plateCol);
+        g.fillRoundedRectangle (rf, 3.5f);
+        g.setColour (borderCol);
+        g.drawRoundedRectangle (rf, 3.5f, 1.0f);
+    };
+    for (int i = 0; i < kBandKnobs; ++i)
+        drawPlate (bandKnobs[i].label.getBounds());
+    for (auto* k : { &inKnob, &outKnob, &mixKnob })
+        drawPlate (k->label.getBounds());
+
     // marca
-    g.setColour (juce::Colour (0xff6c70a8));
+    g.setColour (juce::Colour (0xff8a8a8a));
     g.setFont (juce::FontOptions (15.0f, juce::Font::bold));
     g.drawText ("SaturMB", 16, getHeight() - 30, 120, 20, juce::Justification::left);
 }
