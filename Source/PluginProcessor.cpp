@@ -27,8 +27,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout SaturMBAudioProcessor::creat
     using namespace juce;
     AudioProcessorValueTreeState::ParameterLayout layout;
 
-    const float defF[kNumBands] = { 42.08f, 164.0f, 632.5f, 2460.0f, 9600.0f };
-    const float defG[kNumBands] = { 6.0f, 6.0f, 9.0f, 6.0f, 6.0f };
+    const float defF[kNumBands] = { 60.0f, 109.54f, 316.23f, 1414.21f, 4000.0f };
+    const float defG[kNumBands] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+    const float defQ[kNumBands] = { 0.71f, 0.78f, 1.05f, 0.40f, 0.71f };
 
     StringArray algos;
     for (int i = 0; i < NumAlgos; ++i)
@@ -55,7 +56,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SaturMBAudioProcessor::creat
                         AudioParameterFloatAttributes()
                             .withStringFromValueFunction ([] (float v, int) { return String (v, 2) + " dB"; })));
 
-        layout.add (std::make_unique<AudioParameterFloat> (id (ids::Q), n + "Q", qr, 0.71f,
+        layout.add (std::make_unique<AudioParameterFloat> (id (ids::Q), n + "Q", qr, defQ[b],
                         AudioParameterFloatAttributes()
                             .withStringFromValueFunction ([] (float v, int) { return String (v, 2); })));
 
