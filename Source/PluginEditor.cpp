@@ -310,13 +310,48 @@ void BandGraph::paint (juce::Graphics& g)
         g.setColour (juce::Colours::white);
         g.fillEllipse (p.x - r, p.y - r, r * 2.0f, r * 2.0f);
     }
+
+    if (mouseInside)
+    {
+        const float cx = juce::jlimit (0.0f, w, mousePos.x);
+        const float hz = juce::jlimit (kMinHz, kMaxHz, xToFreq (cx));
+        const juce::String label = hz >= 1000.0f ? juce::String (hz / 1000.0f, 2) + " kHz"
+                                                 : juce::String (hz, hz < 100.0f ? 2 : 1) + " Hz";
+
+        g.setColour (juce::Colours::white.withAlpha (0.18f));
+        g.drawVerticalLine ((int) std::round (cx), 0.0f, bounds.getBottom());
+
+        const juce::Font font (juce::FontOptions (12.0f));
+        g.setFont (font);
+        const float pillW = std::max (58.0f, font.getStringWidthFloat (label) + 14.0f);
+        const float pillH = 20.0f;
+        const float px = juce::jlimit (4.0f, w - pillW - 4.0f, cx + 10.0f);
+        const float py = juce::jlimit (4.0f, bounds.getHeight() - pillH - 4.0f, mousePos.y - pillH - 6.0f);
+        const juce::Rectangle<float> pill (px, py, pillW, pillH);
+
+        g.setColour (juce::Colour (0xff14142b).withAlpha (0.90f));
+        g.fillRoundedRectangle (pill, 4.0f);
+        g.setColour (juce::Colour (0xff3a3a66));
+        g.drawRoundedRectangle (pill, 4.0f, 1.0f);
+        g.setColour (juce::Colours::white);
+        g.drawText (label, pill, juce::Justification::centred, false);
+    }
 }
 
 void BandGraph::mouseMove (const juce::MouseEvent& e)
 {
-    const int h = hitTest (e.position);
-    if (h != hovered) { hovered = h; repaint(); }
-    setMouseCursor (h >= 0 ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::NormalCursor);
+    mouseInside = true;
+    mousePos = e.position;
+    hovered = hitTest (e.position);
+    setMouseCursor (hovered >= 0 ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::NormalCursor);
+    repaint();
+}
+
+void BandGraph::mouseExit (const juce::MouseEvent&)
+{
+    mouseInside = false;
+    hovered = -1;
+    repaint();
 }
 
 void BandGraph::mouseDown (const juce::MouseEvent& e)
@@ -332,10 +367,16 @@ void BandGraph::mouseDown (const juce::MouseEvent& e)
 
 void BandGraph::mouseDrag (const juce::MouseEvent& e)
 {
+    mouseInside = getLocalBounds().toFloat().contains (e.position);
+    mousePos = e.position;
     if (dragging < 0)
+    {
+        repaint();
         return;
+    }
     setParam (par ("f", dragging), juce::jlimit (kMinHz, kMaxHz, xToFreq (e.position.x)));
     setParam (par ("g", dragging), yToGain (e.position.y));
+    repaint();
 }
 
 void BandGraph::mouseUp (const juce::MouseEvent&)
